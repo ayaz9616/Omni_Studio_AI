@@ -218,7 +218,7 @@ async def stream_openai_chat(
     base_url: Optional[str] = None,
     api_key: Optional[str] = None,
     extra_headers: Optional[dict[str, Any]] = None,
-    timeout: float = 180.0,
+    timeout: float = 90.0,
 ) -> AsyncIterator[dict[str, Any]]:
     """Stream OpenAI-compatible chat completions, yielding normalized token/thought/tool_calls/usage events."""
     url = f"{_normalize_base_url(base_url)}/chat/completions"

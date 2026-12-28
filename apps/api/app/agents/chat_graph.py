@@ -429,14 +429,22 @@ async def _prepare_context_node(state: ChatGraphState, config: RunnableConfig) -
 
     model_id = state.get("model_id") or conv.model_id or get_settings().default_chat_model
     context_window_limit = 128000
+    model_supports_vision = False
+    model_supports_tools = True
     try:
         model_info = await resolve_model(db, model_id, user_id=user.id)
-        if isinstance(model_info, dict) and model_info.get("context_window"):
-            context_window_limit = int(model_info["context_window"])
+        if isinstance(model_info, dict):
+            if model_info.get("context_window"):
+                context_window_limit = int(model_info["context_window"])
+            model_supports_vision = bool(model_info.get("supports_vision", False))
+            model_supports_tools = bool(model_info.get("supports_tools", True))
         else:
             caps = getattr(model_info, "capabilities", None)
-            if isinstance(caps, dict) and caps.get("context_window"):
-                context_window_limit = int(caps["context_window"])
+            if isinstance(caps, dict):
+                if caps.get("context_window"):
+                    context_window_limit = int(caps["context_window"])
+                model_supports_vision = bool(caps.get("supports_vision", False))
+                model_supports_tools = bool(caps.get("supports_tools", True))
     except Exception as exc:
         logger.debug("resolve_model fallback for %s: %s", model_id, exc)
 
@@ -507,6 +515,8 @@ async def _prepare_context_node(state: ChatGraphState, config: RunnableConfig) -
                 fname = str(ch.get("filename") or "document")
                 page = ch.get("page_number")
                 content = str(ch.get("content") or "")
+                if content.lstrip().startswith("Image file (") and any(fname.lower().endswith(ext) for ext in (".png", ".jpg", ".jpeg", ".webp", ".gif")):
+                    continue
                 fid = str(ch.get("file_id") or "")
                 if fid:
                     rag_file_ids.add(fid)
@@ -597,10 +607,28 @@ async def _prepare_context_node(state: ChatGraphState, config: RunnableConfig) -
                 excerpt = frec.extracted_text.strip()[:_MAX_INLINE_DOC_CHARS]
                 inline_doc_blocks.append(f"### Attached File: {frec.filename}\n{excerpt}")
 
-    # 5. Tools (built-in search + optional MCP tools)
-    openai_tools = _build_builtin_tools(bool(state.get("web_search_enabled")))
+    # Auto-route image attachments to the configured vision model when the chosen model lacks vision
+    if image_data_urls and not model_supports_vision:
+        vision_fallback = get_settings().default_vision_model
+        if vision_fallback and vision_fallback != model_id:
+            await emit("thought", {"delta": f"Image detected — auto-routing from `{model_id}` to vision model `{vision_fallback}`.\n"})
+            model_id = vision_fallback
+            model_supports_vision = True
+            model_supports_tools = False
+            try:
+                v_info = await resolve_model(db, model_id, user_id=user.id)
+                v_caps = v_info if isinstance(v_info, dict) else getattr(v_info, "capabilities", {})
+                if isinstance(v_caps, dict):
+                    if v_caps.get("context_window"):
+                        context_window_limit = int(v_caps["context_window"])
+                    model_supports_tools = bool(v_caps.get("supports_tools", False))
+            except Exception:
+                pass
+
+    # 5. Tools (built-in search + optional MCP tools; skipped if model doesn't support tools)
+    openai_tools = _build_builtin_tools(bool(state.get("web_search_enabled"))) if model_supports_tools else []
     mcp_tool_map: dict[str, dict[str, Any]] = {}
-    if state.get("use_mcp", True):
+    if model_supports_tools and state.get("use_mcp", True):
         try:
             from app.services.mcp_client.service import list_enabled_mcp_tools
 
@@ -843,14 +871,31 @@ async def _generate_node(state: ChatGraphState, config: RunnableConfig) -> dict[
                     if isinstance(chunk.get("usage"), dict):
                         usage = dict(chunk["usage"])
         except Exception as exc:
-            err_str = str(exc)
-            if tools_active and round_idx == 0 and not content_parts and ("tool" in err_str.lower() or "400" in err_str):
+            err_str = str(exc).strip()
+            err_lower = err_str.lower()
+            fallback_vision = get_settings().default_vision_model
+            has_img_payload = any(isinstance(m.get("content"), list) for m in messages if m.get("role") == "user")
+            if tools_active and round_idx == 0 and not content_parts and ("tool" in err_lower or "400" in err_lower):
                 logger.info("Model %s rejected tools (%s); retrying without tools", model_id, err_str[:160])
                 tools_active = False
                 retry_without_tools = True
+            elif (
+                has_img_payload
+                and fallback_vision
+                and model_id != fallback_vision
+                and round_idx == 0
+                and not content_parts
+                and ("vision" in err_lower or "422" in err_lower or "timeout" in type(exc).__name__.lower())
+            ):
+                logger.info("Model %s failed on image (%s); retrying with vision model %s", model_id, type(exc).__name__, fallback_vision)
+                await emit("thought", {"delta": f"Model `{model_id}` cannot process images here — retrying with `{fallback_vision}`.\n"})
+                model_id = fallback_vision
+                tools_active = False
+                retry_without_tools = True
             else:
-                logger.exception("Generation error on model %s: %s", model_id, exc)
-                error_msg = err_str[:400] or "Generation failed"
+                detail = err_str[:320] if err_str else f"{model_id} did not respond in time ({type(exc).__name__}). Try switching models or retrying."
+                logger.warning("Generation error on model %s (%s): %s", model_id, type(exc).__name__, detail)
+                error_msg = detail
 
         for kind, text in parser.flush():
             if kind == "thought":
