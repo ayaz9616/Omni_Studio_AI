@@ -1,0 +1,22 @@
+{
+  "name": "omnistudio-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Full-featured multimodal, multi-agent AI OS powered by FreeLLMAPI, agy-byom, LangGraph, MCP, and React 19",
+  "workspaces": [
+    "apps/web",
+    "apps/desktop"
+  ],
+  "scripts": {
+    "dev:web": "npm --workspace apps/web run dev",
+    "build:web": "npm --workspace apps/web run build",
+    "typecheck:web": "npm --workspace apps/web run typecheck",
+    "dev:desktop": "npm --workspace apps/desktop run dev",
+    "build:desktop": "npm --workspace apps/desktop run build",
+    "dist:win": "npm --workspace apps/desktop run dist:win",
+    "dev": "powershell -ExecutionPolicy Bypass -File scripts/start-dev.ps1"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
