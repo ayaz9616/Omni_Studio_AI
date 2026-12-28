@@ -298,12 +298,20 @@ function renderLatexToHtml(rawSource: string): {
     return `@@OMNI_MATH_${idx}@@`;
   };
 
+  // Stash rendered block HTML so renderInline never double-escapes generated tags
+  const blockSlots: string[] = [];
+  const stashBlock = (renderedHtml: string): string => {
+    const idx = blockSlots.length;
+    blockSlots.push(renderedHtml);
+    return `\n\n@@OMNI_BLOCK_${idx}@@\n\n`;
+  };
+
   // Preserve verbatim blocks too
   const verbSlots: string[] = [];
   body = body.replace(/\\begin\{verbatim\}([\s\S]*?)\\end\{verbatim\}/g, (_, code: string) => {
     const idx = verbSlots.length;
     verbSlots.push(`<pre class="tex-verbatim">${escapeHtml(code.replace(/^\n|\n$/g, ""))}</pre>`);
-    return `@@OMNI_VERB_${idx}@@`;
+    return `\n\n@@OMNI_VERB_${idx}@@\n\n`;
   });
 
   // Display math environments
@@ -324,29 +332,84 @@ function renderLatexToHtml(rawSource: string): {
   body = body.replace(/\\\(([\s\S]*?)\\\)/g, (_, expr: string) => stashMath(expr, false));
   body = body.replace(/(?<!\\)\$([^$\n]+?)(?<!\\)\$/g, (_, expr: string) => stashMath(expr, false));
 
+  // Brace-balanced parser for \begin{tabular}[pos]{@{}l@{}} ... \end{tabular}
+  const replaceTabularEnvs = (input: string): string => {
+    let out = "";
+    let cursor = 0;
+    const startRe = /\\begin\{(tabular\*?)\}/g;
+    startRe.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = startRe.exec(input)) !== null) {
+      if (m.index < cursor) continue;
+      const envName = m[1];
+      out += input.slice(cursor, m.index);
+      let pos = skipWs(input, m.index + m[0].length);
+      if (envName === "tabular*") {
+        const wGrp = readBraceGroup(input, pos);
+        if (wGrp) pos = skipWs(input, wGrp.end);
+      }
+      const optPos = readBracketGroup(input, pos);
+      if (optPos) pos = skipWs(input, optPos.end);
+      let colSpec = "";
+      const specGrp = readBraceGroup(input, pos);
+      if (specGrp) {
+        colSpec = specGrp.value;
+        pos = specGrp.end;
+      }
+      const endToken = `\\end{${envName}}`;
+      const endIdx = input.indexOf(endToken, pos);
+      if (endIdx === -1) {
+        out += input.slice(m.index);
+        cursor = input.length;
+        break;
+      }
+      const rawContent = input.slice(pos, endIdx);
+      const hasRules = /\|/.test(colSpec) || /\\(?:hline|toprule|midrule|bottomrule)/.test(rawContent);
+      const cleanedTab = rawContent
+        .replace(/\\(?:hline|toprule|midrule|bottomrule|cline\{[^}]*\}|cmidrule(?:\([^)]*\))?\{[^}]*\})/g, "");
+      const rawRows = splitTopLevelTabular(cleanedTab, "\\\\");
+      const rows: Array<{ gapPx: number; cells: string[] }> = [];
+      let pendingGap = 0;
+      for (let ri = 0; ri < rawRows.length; ri++) {
+        let rowStr = rawRows[ri].trim();
+        let nextGap = 0;
+        // Trailing optional height `[0.6em]` after `\\` lands at the start of the next segment
+        if (ri > 0) {
+          const optH = rowStr.match(/^(\[\s*-?[\d.]+\s*(?:pt|px|em|ex|cm|mm|in|bp)\s*\])/i);
+          if (optH) {
+            pendingGap = cssLengthToPx(optH[1].slice(1, -1));
+            rowStr = rowStr.slice(optH[0].length).trim();
+          }
+        }
+        if (!rowStr) continue;
+        rows.push({
+          gapPx: pendingGap,
+          cells: splitTopLevelTabular(rowStr, "&").map((c) => c.trim())
+        });
+        pendingGap = nextGap;
+      }
+      const rowsHtml = rows
+        .map((row, ri) => {
+          const tag = hasRules && ri === 0 ? "th" : "td";
+          const style = row.gapPx > 0 ? ` style="padding-top:${Math.round(row.gapPx)}px"` : "";
+          return `<tr>${row.cells.map((c) => `<${tag}${style}>${renderInline(c)}</${tag}>`).join("")}</tr>`;
+        })
+        .join("");
+      const cls = hasRules ? "tex-table" : "tex-table tex-table-plain";
+      out += stashBlock(`<div class="tex-table-wrap"><table class="${cls}">${rowsHtml}</table></div>`);
+      cursor = endIdx + endToken.length;
+      startRe.lastIndex = cursor;
+    }
+    out += input.slice(cursor);
+    return out;
+  };
+
   // Convert environments recursively via a clean helper
   const renderFragment = (input: string): string => {
     let s = input;
 
-    // Handle tabular environments
-    s = s.replace(
-      /\\begin\{tabular\*?\}(?:\{[^}]*\})?\{([^}]*)\}([\s\S]*?)\\end\{tabular\*?\}/g,
-      (_, _spec: string, content: string) => {
-        const cleanedTab = content
-          .replace(/\\(?:hline|toprule|midrule|bottomrule|cline\{[^}]*\}|cmidrule(?:\([^)]*\))?\{[^}]*\})/g, "");
-        const rows = splitTopLevelTabular(cleanedTab, "\\\\")
-          .map((r) => r.trim())
-          .filter(Boolean);
-        const rowsHtml = rows
-          .map((row, ri) => {
-            const cells = splitTopLevelTabular(row, "&").map((c) => c.trim());
-            const tag = ri === 0 ? "th" : "td";
-            return `<tr>${cells.map((c) => `<${tag}>${renderInline(c)}</${tag}>`).join("")}</tr>`;
-          })
-          .join("");
-        return `<div class="tex-table-wrap"><table class="tex-table">${rowsHtml}</table></div>`;
-      }
-    );
+    // Handle tabular environments with nested braces in colspec (e.g. {@{}l@{}})
+    s = replaceTabularEnvs(s);
 
     // Handle itemize & enumerate (supports nesting inside-out via loop)
     let guard = 0;
@@ -360,7 +423,7 @@ function renderLatexToHtml(rawSource: string): {
             .map((it) => `<li>${renderFragment(it.trim())}</li>`)
             .join("");
           const tag = env === "enumerate" ? "ol" : "ul";
-          return `<${tag} class="tex-list">${items}</${tag}>`;
+          return stashBlock(`<${tag} class="tex-list">${items}</${tag}>`);
         }
       );
       if (next === s) break;
@@ -381,15 +444,15 @@ function renderLatexToHtml(rawSource: string): {
     for (const env of alignEnvs) {
       s = s.replace(env.re, (...args: string[]) => {
         if (env.cls === "tex-abstract") {
-          return `<div class="tex-abstract"><div class="tex-abstract-title">Abstract</div>${renderFragment(args[1])}</div>`;
+          return stashBlock(`<div class="tex-abstract"><div class="tex-abstract-title">Abstract</div>${renderFragment(args[1])}</div>`);
         }
         if (env.cls === "tex-minipage") {
-          return `<div class="tex-minipage">${renderFragment(args[2])}</div>`;
+          return stashBlock(`<div class="tex-minipage">${renderFragment(args[2])}</div>`);
         }
         if (env.cls === "tex-letter") {
-          return `<div class="tex-letter"><div class="tex-addr">${renderInline(args[1])}</div>${renderFragment(args[2])}</div>`;
+          return stashBlock(`<div class="tex-letter"><div class="tex-addr">${renderInline(args[1])}</div>${renderFragment(args[2])}</div>`);
         }
-        return `<div class="${env.cls}">${renderFragment(args[1])}</div>`;
+        return stashBlock(`<div class="${env.cls}">${renderFragment(args[1])}</div>`);
       });
     }
 
@@ -402,10 +465,15 @@ function renderLatexToHtml(rawSource: string): {
 
     return paras
       .map((para) => {
+        if (/^@@OMNI_(?:BLOCK|VERB)_\d+@@$/.test(para)) return para;
         const rendered = renderInline(para);
-        if (/^<(?:h[1-4]|div|ul|ol|table|hr|pre)\b/i.test(rendered)) return rendered;
+        if (!rendered.trim()) return "";
+        if (/^(?:@@OMNI_(?:BLOCK|VERB)_\d+@@|<(?:h[1-4]|div|ul|ol|table|hr|pre)\b)/i.test(rendered.trim())) {
+          return rendered;
+        }
         return `<p class="tex-p">${rendered}</p>`;
       })
+      .filter(Boolean)
       .join("\n");
   };
 
@@ -498,7 +566,7 @@ function renderLatexToHtml(rawSource: string): {
           continue;
         }
         // Escaped literal characters
-        if (next && "%$&#_{}".includes(next)) {
+        if (next && "%$&#_{}|".includes(next)) {
           out += escapeHtml(next);
           i += 2;
           continue;
@@ -802,7 +870,11 @@ function renderLatexToHtml(rawSource: string): {
 
   let html = renderFragment(body);
 
-  // Restore math and verbatim slots
+  // Restore nested block slots, then math and verbatim slots
+  let restoreGuard = 0;
+  while (/@@OMNI_BLOCK_\d+@@/.test(html) && restoreGuard++ < 15) {
+    html = html.replace(/@@OMNI_BLOCK_(\d+)@@/g, (_, idx: string) => blockSlots[Number(idx)] ?? "");
+  }
   html = html.replace(/@@OMNI_MATH_(\d+)@@/g, (_, idx: string) => mathSlots[Number(idx)] ?? "");
   html = html.replace(/@@OMNI_VERB_(\d+)@@/g, (_, idx: string) => verbSlots[Number(idx)] ?? "");
 
@@ -861,6 +933,10 @@ const SHEET_CSS = `
   .tex-paper .tex-table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
   .tex-paper .tex-table th, .tex-paper .tex-table td { border-top: 1px solid #d4d4d8; border-bottom: 1px solid #d4d4d8; padding: 6px 10px; text-align: left; }
   .tex-paper .tex-table th { font-weight: 700; border-top: 2px solid #18181b; border-bottom: 1.5px solid #18181b; }
+  .tex-paper .tex-table.tex-table-plain { width: auto; font-size: 1em; }
+  .tex-paper .tex-table.tex-table-plain td { border: 0 !important; padding: 1px 0; vertical-align: top; }
+  .tex-paper .tex-table.tex-table-plain td + td { padding-left: 16px; }
+  .tex-paper .tex-left { text-align: left; margin-bottom: 12px; }
   .tex-paper .tex-ref { color: #3730a3; font-size: 0.9em; }
   .tex-paper .tex-page-break { display: flex; align-items: center; gap: 10px; margin: 22px 0; color: #94a3b8; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; }
   .tex-paper .tex-page-break::before, .tex-paper .tex-page-break::after { content: ""; flex: 1; height: 1px; border-top: 1px dashed #cbd5e1; }
@@ -939,8 +1015,8 @@ export const LatexPreview: React.FC<LatexPreviewProps> = ({ source, title = "doc
       {/* Toolbar */}
       <div className="shrink-0 flex items-center justify-between gap-2 px-3 py-2 border-b border-white/[0.08] bg-[var(--bg-surface)] text-xs">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-medium text-[11px]">
-            <FileText className="w-3 h-3" />
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-medium text-[11px] whitespace-nowrap shrink-0">
+            <FileText className="w-3 h-3 shrink-0" />
             <span>LaTeX Preview</span>
           </span>
           <span className="text-[11px] text-[var(--text-muted)] uppercase hidden sm:inline">
