@@ -58,9 +58,9 @@ export const ChatPage: React.FC = () => {
 
       {error && (
         <div className="shrink-0 mx-auto max-w-3xl w-full px-4 pt-3">
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2 text-xs text-rose-400">
-            <span>{error}</span>
-            <button onClick={clearError} className="font-semibold hover:underline">
+          <div className="flex items-start justify-between gap-3 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-400">
+            <span className="min-w-0 flex-1 break-words leading-relaxed">{error}</span>
+            <button onClick={clearError} className="shrink-0 font-semibold hover:underline">
               Dismiss
             </button>
           </div>

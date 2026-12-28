@@ -208,6 +208,21 @@ def _normalize_openai_messages(messages: list[dict[str, Any]]) -> list[dict[str,
     return normalized
 
 
+def _format_gateway_error(status_code: int, raw_body: str) -> str:
+    """Extract a clean human-readable message from JSON gateway errors."""
+    text = (raw_body or "").strip()
+    try:
+        parsed = json.loads(text)
+        err = parsed.get("error") if isinstance(parsed, dict) else None
+        if isinstance(err, dict) and err.get("message"):
+            return f"Gateway HTTP {status_code}: {err['message']}"
+        if isinstance(parsed, dict) and parsed.get("message"):
+            return f"Gateway HTTP {status_code}: {parsed['message']}"
+    except Exception:
+        pass
+    return f"Gateway HTTP {status_code}: {text[:320]}"
+
+
 async def stream_openai_chat(
     model_id: str,
     messages: list[dict[str, Any]],
@@ -250,12 +265,12 @@ async def stream_openai_chat(
                     body.pop("reasoning_effort", None)
                     async with client.stream("POST", url, headers=headers, json=body) as retry_resp:
                         if retry_resp.status_code >= 400:
-                            retry_err = (await retry_resp.aread()).decode("utf-8", errors="replace")[:500]
-                            raise RuntimeError(f"OpenAI-compatible gateway error {retry_resp.status_code}: {retry_err}")
+                            retry_err = (await retry_resp.aread()).decode("utf-8", errors="replace")[:800]
+                            raise RuntimeError(_format_gateway_error(retry_resp.status_code, retry_err))
                         async for ev in _consume_openai_sse(retry_resp, parser, tool_call_acc):
                             yield ev
                         return
-                raise RuntimeError(f"OpenAI-compatible gateway error {resp.status_code}: {err_body}")
+                raise RuntimeError(_format_gateway_error(resp.status_code, err_body))
 
             async for ev in _consume_openai_sse(resp, parser, tool_call_acc):
                 yield ev
