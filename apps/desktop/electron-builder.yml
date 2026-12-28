@@ -1,0 +1,45 @@
+appId: ai.omnistudio.desktop
+productName: OmniStudio AI
+copyright: Copyright © 2026 OmniStudio AI
+asar: true
+compression: normal
+
+directories:
+  output: release
+  buildResources: assets
+
+files:
+  - dist/**/*
+  - assets/**/*
+  - package.json
+
+# Copies built frontend assets (populated by scripts/build-desktop.ps1) if present.
+extraResources:
+  - from: web-dist
+    to: web-dist
+    filter:
+      - "**/*"
+
+win:
+  icon: assets/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: OmniStudio AI
+  installerIcon: assets/icon.ico
+  uninstallerIcon: assets/icon.ico
+  artifactName: OmniStudio-AI-Setup-${version}-${arch}.${ext}
+
+portable:
+  artifactName: OmniStudio-AI-Portable-${version}-${arch}.${ext}
