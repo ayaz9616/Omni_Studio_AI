@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     # Default Models
     default_chat_model: str = "auto"
     default_fast_model: str = "auto:fast"
-    default_vision_model: str = "qwen3.8-27b"
+    default_vision_model: str = "qwen2.5-vl-72b"
     default_reasoning_model: str = "auto/reasoning:free"
     default_embedding_model: str = "auto"
 

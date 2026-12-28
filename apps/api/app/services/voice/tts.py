@@ -108,7 +108,7 @@ async def synthesize_edge_tts_bytes(
     return b"".join(chunks)
 
 
-async def synthesize_freellmapi_tts_bytes(text: str, voice: str = "alloy", model: str = "tts-1") -> bytes:
+async def synthesize_freellmapi_tts_bytes(text: str, voice: str = "alloy", model: str = "auto") -> bytes:
     settings = get_settings()
     base_url = settings.freellmapi_base_url.rstrip("/")
     headers = {"Content-Type": "application/json"}

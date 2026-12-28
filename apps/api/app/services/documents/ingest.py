@@ -450,7 +450,7 @@ async def _transcribe_audio_bytes(file_path: Path, mime_type: str) -> tuple[str,
         async with httpx.AsyncClient(timeout=90.0) as client:
             with file_path.open("rb") as fh:
                 files = {"file": (file_path.name, fh, mime_type or "audio/mpeg")}
-                data = {"model": "whisper-1"}
+                data = {"model": "auto"}
                 resp = await client.post(f"{base_url}/audio/transcriptions", headers=headers, files=files, data=data)
             if resp.status_code == 200:
                 payload = resp.json()

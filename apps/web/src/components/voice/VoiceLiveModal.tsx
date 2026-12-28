@@ -247,7 +247,9 @@ export function VoiceLiveModal() {
     if (mode === "camera" || mode === "screen") {
       const current = models.find((m) => m.id === modelId);
       if (!current?.supports_vision) {
-        const visionModel = models.find((m) => m.supports_vision && m.available);
+        const visionModel =
+          models.find((m) => m.id === "qwen2.5-vl-72b" && m.available) ||
+          models.find((m) => m.supports_vision && m.available);
         if (visionModel) setModelId(visionModel.id);
       }
     }

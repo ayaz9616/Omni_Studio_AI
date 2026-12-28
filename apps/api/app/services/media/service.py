@@ -175,9 +175,7 @@ async def generate_image(
     settings = get_settings()
     base_url = settings.freellmapi_base_url.rstrip("/")
     chosen_model = model or "auto"
-    payload: dict[str, Any] = {"prompt": prompt, "n": 1, "size": size, "response_format": "b64_json"}
-    if model:
-        payload["model"] = model
+    payload: dict[str, Any] = {"model": chosen_model, "prompt": prompt, "n": 1, "size": size, "response_format": "b64_json"}
     if style:
         payload["style"] = style
 
@@ -427,7 +425,7 @@ async def generate_audio(
 ) -> dict[str, Any]:
     settings = get_settings()
     base_url = settings.freellmapi_base_url.rstrip("/")
-    chosen_model = model or "tts-1"
+    chosen_model = model or "auto"
     payload: dict[str, Any] = {"model": chosen_model, "input": prompt, "voice": voice, "response_format": "mp3"}
     if duration:
         payload["duration"] = duration
