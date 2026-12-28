@@ -24,11 +24,25 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#39;");
 }
 
+function normalizeMathDelimiters(markdown: string): string {
+  // Split out fenced code blocks and inline code so literal backslashes in code stay untouched
+  const segments = markdown.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
+  return segments
+    .map((seg, idx) => {
+      if (idx % 2 === 1) return seg;
+      return seg
+        .replace(/\\\[([\s\S]+?)\\\]/g, (_, expr: string) => `\n$$\n${expr.trim()}\n$$\n`)
+        .replace(/\\\((.+?)\\\)/g, (_, expr: string) => `$${expr.trim()}$`);
+    })
+    .join("");
+}
+
 function injectCitationLinks(markdown: string, citations?: Citation[]): string {
-  if (!citations || citations.length === 0) return markdown;
+  const normalized = normalizeMathDelimiters(markdown);
+  if (!citations || citations.length === 0) return normalized;
   const validIds = new Set(citations.map((c) => String(c.id)));
   // Split out fenced code blocks and inline code so we never rewrite array indexing
-  const segments = markdown.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
+  const segments = normalized.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
   return segments
     .map((seg, idx) => {
       if (idx % 2 === 1) return seg;
@@ -79,10 +93,16 @@ const CodeBlock: React.FC<{
               type="button"
               onClick={() => onOpenInCanvas(code, language || "text")}
               className="flex items-center gap-1 px-2 py-0.5 rounded-md text-zinc-300 hover:text-indigo-300 hover:bg-indigo-500/15 transition-colors"
-              title="Open in Canvas"
+              title="Open live preview in Canvas"
             >
               <PanelRightOpen className="w-3 h-3" />
-              <span>Canvas</span>
+              <span>
+                {["html", "htm", "react", "jsx", "tsx", "svg", "mermaid", "latex", "tex"].includes(
+                  (language || "").toLowerCase()
+                )
+                  ? "Preview"
+                  : "Canvas"}
+              </span>
             </button>
           )}
           <button

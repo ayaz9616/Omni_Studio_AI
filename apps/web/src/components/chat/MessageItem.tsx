@@ -45,6 +45,7 @@ function guessArtifactKind(language: string): Artifact["kind"] {
   if (l === "tsx" || l === "jsx" || l === "react") return "react";
   if (l === "svg") return "svg";
   if (l === "mermaid") return "mermaid";
+  if (l === "latex" || l === "tex") return "latex";
   if (l === "md" || l === "markdown") return "markdown";
   if (l === "json" || l === "csv") return "chart";
   return "code";

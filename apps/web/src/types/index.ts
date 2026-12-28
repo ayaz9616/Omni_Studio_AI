@@ -209,6 +209,7 @@ export type ArtifactKind =
   | "react"
   | "svg"
   | "mermaid"
+  | "latex"
   | "code"
   | "chart"
   | "table"

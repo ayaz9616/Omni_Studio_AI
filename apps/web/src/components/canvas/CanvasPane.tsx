@@ -33,6 +33,14 @@ import { useAppStore } from "../../store/appStore";
 import type { Artifact, ArtifactVersion, ShareLink } from "../../types";
 import { MarkdownRenderer } from "../chat/MarkdownRenderer";
 import { Modal } from "../common/Modal";
+import { LatexPreview } from "./LatexPreview";
+
+function isLatexArtifact(kind: string, language: string, content: string): boolean {
+  const k = (kind || "").toLowerCase();
+  const l = (language || "").toLowerCase();
+  if (k === "latex" || k === "tex" || l === "latex" || l === "tex") return true;
+  return /\\documentclass\b|\\begin\{document\}/.test(content || "");
+}
 
 interface CanvasPaneProps {
   artifact: Artifact;
@@ -184,9 +192,12 @@ export const CanvasPane: React.FC<CanvasPaneProps> = ({ artifact }) => {
   const pushToast = useAppStore((s) => s.pushToast);
 
   const isLocal = artifact.id.startsWith("local-");
-  const canPreview = ["html", "react", "svg", "mermaid", "markdown", "document", "chart", "table"].includes(
-    artifact.kind.toLowerCase()
-  );
+  const initialIsLatex = isLatexArtifact(artifact.kind, artifact.language, artifact.current_content);
+  const canPreview =
+    initialIsLatex ||
+    ["html", "react", "svg", "mermaid", "markdown", "document", "chart", "table", "latex", "tex"].includes(
+      artifact.kind.toLowerCase()
+    );
 
   const [tab, setTab] = useState<"edit" | "preview" | "versions">(canPreview ? "preview" : "edit");
   const [content, setContent] = useState(artifact.current_content);
@@ -217,13 +228,14 @@ export const CanvasPane: React.FC<CanvasPaneProps> = ({ artifact }) => {
     setUndoStack([]);
     setRedoStack([]);
     setTab(
-      ["html", "react", "svg", "mermaid", "markdown", "document", "chart", "table"].includes(
-        artifact.kind.toLowerCase()
-      )
+      isLatexArtifact(artifact.kind, artifact.language, artifact.current_content) ||
+        ["html", "react", "svg", "mermaid", "markdown", "document", "chart", "table", "latex", "tex"].includes(
+          artifact.kind.toLowerCase()
+        )
         ? "preview"
         : "edit"
     );
-  }, [artifact.id, artifact.kind]);
+  }, [artifact.id, artifact.kind, artifact.language]);
 
   useEffect(() => {
     if (artifact.current_content !== content && undoStack.length === 0) {
@@ -428,6 +440,9 @@ export const CanvasPane: React.FC<CanvasPaneProps> = ({ artifact }) => {
     }
     if (kind === "mermaid") {
       return <MermaidPreview code={content} />;
+    }
+    if (isLatexArtifact(artifact.kind, artifact.language, content)) {
+      return <LatexPreview source={content} title={artifact.title} />;
     }
     if (chartData) {
       return (
