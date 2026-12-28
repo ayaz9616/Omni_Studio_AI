@@ -175,12 +175,12 @@ async def generate_image(
     settings = get_settings()
     base_url = settings.freellmapi_base_url.rstrip("/")
     chosen_model = model or "auto"
-    payload: dict[str, Any] = {"model": chosen_model, "prompt": prompt, "n": 1, "size": size, "response_format": "b64_json"}
+    payload: dict[str, Any] = {"model": chosen_model, "prompt": prompt, "size": size}
     if style:
         payload["style"] = style
 
     try:
-        async with httpx.AsyncClient(timeout=120.0) as client:
+        async with httpx.AsyncClient(timeout=60.0) as client:
             resp = await client.post(
                 f"{base_url}/images/generations",
                 headers={**_freellm_headers(), "Content-Type": "application/json"},
@@ -426,17 +426,24 @@ async def generate_audio(
     settings = get_settings()
     base_url = settings.freellmapi_base_url.rstrip("/")
     chosen_model = model or "auto"
-    payload: dict[str, Any] = {"model": chosen_model, "input": prompt, "voice": voice, "response_format": "mp3"}
+    payload: dict[str, Any] = {"model": chosen_model, "input": prompt, "voice": voice, "response_format": "wav"}
     if duration:
         payload["duration"] = duration
 
     try:
-        async with httpx.AsyncClient(timeout=120.0) as client:
+        async with httpx.AsyncClient(timeout=60.0) as client:
             resp = await client.post(
                 f"{base_url}/audio/speech",
                 headers={**_freellm_headers(), "Content-Type": "application/json"},
                 json=payload,
             )
+            if resp.status_code == 400 and "mp3" in resp.text.lower():
+                payload["response_format"] = "mp3"
+                resp = await client.post(
+                    f"{base_url}/audio/speech",
+                    headers={**_freellm_headers(), "Content-Type": "application/json"},
+                    json=payload,
+                )
             if resp.status_code in {401, 403, 404, 501}:
                 msg = _unavailable_message("Audio", resp.status_code, resp.text)
                 item = await _record_media(
