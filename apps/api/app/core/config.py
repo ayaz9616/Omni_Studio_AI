@@ -64,9 +64,9 @@ class Settings(BaseSettings):
 
     # Voice & Media
     default_tts_engine: str = "edge-tts"
-    default_tts_voice: str = "en-US-AriaNeural"
-    podcast_host_a_voice: str = "en-US-AriaNeural"
-    podcast_host_b_voice: str = "en-US-GuyNeural"
+    default_tts_voice: str = "en-IN-NeerjaExpressiveNeural"
+    podcast_host_a_voice: str = "en-IN-NeerjaExpressiveNeural"
+    podcast_host_b_voice: str = "en-IN-PrabhatNeural"
     enable_local_whisper: bool = False
 
     # Web Search

@@ -152,7 +152,13 @@ export function VoiceLiveModal() {
     : "duplex") as VoiceMode;
 
   const [voices, setVoices] = useState<VoiceOption[]>([]);
-  const [selectedVoice, setSelectedVoice] = useState<string>("en-US-AriaNeural");
+  const [selectedVoice, setSelectedVoice] = useState<string>(() => {
+    try {
+      return localStorage.getItem("omnistudio_tts_voice") || "en-IN-NeerjaExpressiveNeural";
+    } catch {
+      return "en-IN-NeerjaExpressiveNeural";
+    }
+  });
   const [modelId, setModelId] = useState<string>(selectedModelId || "");
   const [muted, setMuted] = useState(false);
   const [micActive, setMicActive] = useState(false);
@@ -211,6 +217,11 @@ export function VoiceLiveModal() {
   }, [muted]);
   useEffect(() => {
     voiceRef.current = selectedVoice;
+    try {
+      localStorage.setItem("omnistudio_tts_voice", selectedVoice);
+    } catch {
+      // ignore storage errors
+    }
   }, [selectedVoice]);
   useEffect(() => {
     modelRef.current = modelId;

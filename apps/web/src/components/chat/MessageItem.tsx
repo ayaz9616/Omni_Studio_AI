@@ -116,10 +116,17 @@ export const MessageItem: React.FC<MessageItemProps> = ({
     if (!text) return;
     setSpeaking(true);
     try {
+      const savedVoice = (() => {
+        try {
+          return localStorage.getItem("omnistudio_tts_voice") || "en-IN-NeerjaExpressiveNeural";
+        } catch {
+          return "en-IN-NeerjaExpressiveNeural";
+        }
+      })();
       const res = await fetchAuthBlob("/voice/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: text.slice(0, 4000) })
+        body: JSON.stringify({ text: text.slice(0, 4000), voice: savedVoice })
       });
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);

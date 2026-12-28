@@ -14,16 +14,16 @@ _VOICES_CACHE: tuple[float, list[dict[str, Any]]] | None = None
 _CACHE_TTL_SEC = 600.0
 
 FALLBACK_VOICES: list[dict[str, Any]] = [
+    {"ShortName": "en-IN-NeerjaExpressiveNeural", "FriendlyName": "Microsoft Neerja Expressive (Natural) - English (India)", "Locale": "en-IN", "Gender": "Female"},
+    {"ShortName": "en-IN-NeerjaNeural", "FriendlyName": "Microsoft Neerja Online (Natural) - English (India)", "Locale": "en-IN", "Gender": "Female"},
+    {"ShortName": "en-IN-PrabhatNeural", "FriendlyName": "Microsoft Prabhat Online (Natural) - English (India)", "Locale": "en-IN", "Gender": "Male"},
+    {"ShortName": "hi-IN-SwaraNeural", "FriendlyName": "Microsoft Swara Online (Natural) - Hindi (India)", "Locale": "hi-IN", "Gender": "Female"},
+    {"ShortName": "hi-IN-MadhurNeural", "FriendlyName": "Microsoft Madhur Online (Natural) - Hindi (India)", "Locale": "hi-IN", "Gender": "Male"},
     {"ShortName": "en-US-AriaNeural", "FriendlyName": "Microsoft Aria Online (Natural) - English (United States)", "Locale": "en-US", "Gender": "Female"},
     {"ShortName": "en-US-GuyNeural", "FriendlyName": "Microsoft Guy Online (Natural) - English (United States)", "Locale": "en-US", "Gender": "Male"},
     {"ShortName": "en-US-JennyNeural", "FriendlyName": "Microsoft Jenny Online (Natural) - English (United States)", "Locale": "en-US", "Gender": "Female"},
-    {"ShortName": "en-US-AndrewNeural", "FriendlyName": "Microsoft Andrew Online (Natural) - English (United States)", "Locale": "en-US", "Gender": "Male"},
     {"ShortName": "en-GB-SoniaNeural", "FriendlyName": "Microsoft Sonia Online (Natural) - English (United Kingdom)", "Locale": "en-GB", "Gender": "Female"},
     {"ShortName": "en-GB-RyanNeural", "FriendlyName": "Microsoft Ryan Online (Natural) - English (United Kingdom)", "Locale": "en-GB", "Gender": "Male"},
-    {"ShortName": "es-ES-ElviraNeural", "FriendlyName": "Microsoft Elvira Online (Natural) - Spanish (Spain)", "Locale": "es-ES", "Gender": "Female"},
-    {"ShortName": "fr-FR-DeniseNeural", "FriendlyName": "Microsoft Denise Online (Natural) - French (France)", "Locale": "fr-FR", "Gender": "Female"},
-    {"ShortName": "de-DE-KatjaNeural", "FriendlyName": "Microsoft Katja Online (Natural) - German (Germany)", "Locale": "de-DE", "Gender": "Female"},
-    {"ShortName": "ja-JP-NanamiNeural", "FriendlyName": "Microsoft Nanami Online (Natural) - Japanese (Japan)", "Locale": "ja-JP", "Gender": "Female"},
 ]
 
 
@@ -66,7 +66,22 @@ async def list_voices(locale_prefix: str | None = None) -> list[dict[str, Any]]:
     if locale_prefix:
         lp = locale_prefix.lower()
         return [v for v in voices if str(v.get("locale", "")).lower().startswith(lp)]
-    return voices
+
+    def _voice_rank(v: dict[str, Any]) -> tuple[int, str]:
+        vid = str(v.get("id", ""))
+        if vid == "en-IN-NeerjaExpressiveNeural":
+            return (0, vid)
+        if vid.startswith("en-IN-"):
+            return (1, vid)
+        if vid.startswith("hi-IN-"):
+            return (2, vid)
+        if "-IN-" in vid:
+            return (3, vid)
+        if vid.startswith("en-US-") or vid.startswith("en-GB-"):
+            return (4, vid)
+        return (5, vid)
+
+    return sorted(voices, key=_voice_rank)
 
 
 async def synthesize_edge_tts_bytes(
