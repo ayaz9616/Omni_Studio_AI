@@ -21,9 +21,10 @@ apps/desktop/release/
 *.key
 
 # Local data & runtime artifacts
-data/
-uploads/
-exports/
+/data/
+/uploads/
+/exports/
+apps/api/data/
 *.db
 *.db-journal
 *.db-wal
