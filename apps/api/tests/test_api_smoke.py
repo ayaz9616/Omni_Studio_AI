@@ -32,22 +32,29 @@ async def client():
 
 
 def test_no_duplicate_routes():
-    seen: set[tuple[str, str]] = set()
+    schema = app.openapi()
+    paths = schema.get("paths", {})
+    seen_ops: set[tuple[str, str]] = set()
     dups: list[tuple[str, str]] = []
-    for route in app.routes:
-        path = getattr(route, "path", None)
-        methods = getattr(route, "methods", None) or set()
-        if not path:
-            continue
-        for method in methods:
-            if method in ("HEAD", "OPTIONS"):
+    op_ids: set[str] = set()
+    dup_op_ids: list[str] = []
+    for path, methods_map in paths.items():
+        for method, op in methods_map.items():
+            if method.lower() in ("head", "options", "parameters"):
                 continue
-            key = (method, path)
-            if key in seen:
+            key = (method.upper(), path)
+            if key in seen_ops:
                 dups.append(key)
-            seen.add(key)
+            seen_ops.add(key)
+            op_id = op.get("operationId") if isinstance(op, dict) else None
+            if op_id:
+                if op_id in op_ids:
+                    dup_op_ids.append(op_id)
+                op_ids.add(op_id)
     assert dups == [], f"Duplicate routes detected: {dups}"
-    assert len(seen) >= 100
+    assert dup_op_ids == [], f"Duplicate operationIds detected: {dup_op_ids}"
+    assert len(paths) >= 95
+    assert len(seen_ops) >= 120
 
 
 @pytest.mark.asyncio

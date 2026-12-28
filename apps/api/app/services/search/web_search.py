@@ -133,7 +133,7 @@ def _sync_ddgs_search(
     timelimit: Optional[str] = None,
 ) -> list[dict[str, Any]]:
     last_err: Optional[Exception] = None
-    for backend in ("auto", "bing", "lite", "html"):
+    for backend in ("auto", "startpage", "yahoo", "mojeek"):
         try:
             with DDGS() as ddgs:
                 kwargs: dict[str, Any] = {
